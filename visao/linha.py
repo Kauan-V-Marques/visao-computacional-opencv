@@ -47,11 +47,24 @@ def ler_linha(
     pixels_minimos: int = 40,
     largura_maxima: float = 0.5,
 ) -> LeituraLinha:
-    """Analisa a parte de baixo da imagem (fração `regiao` da altura) dividida em `faixas`."""
+    """Analisa a parte de baixo da imagem (fração `regiao` da altura) dividida em `faixas`.
+
+    Parâmetros inválidos geram ValueError em vez de uma leitura "linha perdida" silenciosa,
+    que no robô seria indistinguível de a linha ter realmente sumido.
+    """
+    if faixas < 1:
+        raise ValueError(f"faixas deve ser >= 1 (recebido {faixas})")
+    if not 0 < regiao <= 1:
+        raise ValueError(f"regiao deve estar entre 0 (exclusivo) e 1 (recebido {regiao})")
+
     altura, largura = frame_bgr.shape[:2]
-    binaria = binarizar(frame_bgr)
     topo = int(altura * (1 - regiao))
     altura_faixa = (altura - topo) // faixas
+    if altura_faixa < 1:
+        raise ValueError(
+            f"{faixas} faixas não cabem em {altura - topo} px de altura; use menos faixas ou uma regiao maior"
+        )
+    binaria = binarizar(frame_bgr)
 
     pontos: list[tuple[int, int]] = []
     for i in range(faixas):

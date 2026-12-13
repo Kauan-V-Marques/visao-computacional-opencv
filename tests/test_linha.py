@@ -59,3 +59,19 @@ def test_funciona_com_ruido_diferente_em_cada_quadro():
     for semente in range(10):
         leitura = linha.ler_linha(sintetico.quadro_com_linha(deslocamento=-0.25, semente=semente))
         assert leitura.erro == pytest.approx(-0.25, abs=0.08)
+
+
+@pytest.mark.parametrize(
+    "parametros",
+    [{"faixas": 0}, {"faixas": -2}, {"regiao": 0}, {"regiao": 1.5}, {"faixas": 1000}],
+)
+def test_parametros_invalidos_geram_erro_claro(parametros):
+    with pytest.raises(ValueError):
+        linha.ler_linha(sintetico.quadro_com_linha(), **parametros)
+
+
+def test_regiao_inteira_com_uma_faixa_ainda_le_a_linha():
+    leitura = linha.ler_linha(sintetico.quadro_com_linha(deslocamento=0.3), faixas=1, regiao=1.0)
+
+    assert leitura.encontrou
+    assert leitura.angulo is None
