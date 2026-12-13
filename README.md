@@ -21,7 +21,7 @@ Encontra o maior objeto de uma cor e acompanha a trajetória quadro a quadro.
 3. `inRange` com as faixas da cor. O **vermelho** usa duas faixas, porque fica nas duas pontas do círculo de matiz (0–10 e 170–179)
 4. Abertura e fechamento morfológicos para tirar pontinhos e tapar buracos
 5. Maior contorno → **centroide pelos momentos da imagem**, caixa e raio
-6. Rastro com as últimas N posições
+6. Rastro com as últimas N posições, apagado se o objeto some por muitos quadros seguidos (evita uma linha "teleportando" quando ele reaparece em outro lugar)
 
 Cores prontas: vermelho, laranja, amarelo, verde e azul.
 
@@ -68,12 +68,13 @@ Na janela, aperte `q` para sair.
 pytest
 ```
 
-Os 23 testes usam **imagens sintéticas com resposta conhecida**: a bola é desenhada numa posição exata e a linha num deslocamento exato. Assim dá para conferir a precisão:
+Os 31 testes usam **imagens sintéticas com resposta conhecida**: a bola é desenhada numa posição exata e a linha num deslocamento exato. Assim dá para conferir a precisão:
 
 - centro da bola com erro de até 2 px, para as 5 cores, mesmo com outro objeto colorido na cena
 - vermelho na segunda faixa do matiz, objeto pequeno tratado como ruído e cor inexistente com erro claro
-- rastreamento ao longo de uma trajetória em "8"
+- rastreamento ao longo de uma trajetória em "8", com o rastro apagado depois de o objeto sumir por muito tempo
 - erro da linha proporcional ao deslocamento e com o sinal certo, ângulo indicando o lado da curva
+- parâmetros inválidos de faixa/região com erro claro
 - linha perdida, sombra grande que **não** pode ser confundida com linha, trecho apagado e ruído diferente a cada quadro
 
 O GitHub Actions roda lint (ruff), os testes em Python 3.11, 3.12 e 3.13 e a geração das demonstrações.
@@ -90,6 +91,6 @@ Two OpenCV modules for robots:
 - **Color tracking:** HSV segmentation (red uses two hue ranges), morphological cleanup, centroid from image moments, motion trail
 - **Line reading for a line-follower robot:** Otsu thresholding with a contrast check (Otsu always splits an image, even with no line), horizontal bands, weighted error from -1 to +1 and heading angle, ready to feed a PID controller
 
-CLI for webcam or video files, reproducible demo GIFs, and 23 tests on synthetic images with known ground truth, running on Python 3.11–3.13 in GitHub Actions.
+CLI for webcam or video files, reproducible demo GIFs, and 31 tests on synthetic images with known ground truth, running on Python 3.11–3.13 in GitHub Actions.
 
 </details>

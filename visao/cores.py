@@ -62,15 +62,27 @@ def detectar(frame_bgr: np.ndarray, cor: str, area_minima: float = 150.0) -> Det
 
 
 class Rastreador:
-    """Acompanha o objeto quadro a quadro e guarda o rastro das últimas posições."""
+    """Acompanha o objeto quadro a quadro e guarda o rastro das últimas posições.
 
-    def __init__(self, cor: str, tamanho_rastro: int = 32):
+    Se o objeto some por mais de `perdas_maximas` quadros seguidos, o rastro é apagado:
+    assim, quando ele reaparece em outro lugar, não é desenhada uma linha "teleportando"
+    da posição antiga para a nova. Falhas curtas (oclusão rápida, borrão) mantêm o rastro.
+    """
+
+    def __init__(self, cor: str, tamanho_rastro: int = 32, perdas_maximas: int = 10):
         self.cor = cor
         self.rastro: deque[tuple[int, int]] = deque(maxlen=tamanho_rastro)
+        self.perdas_maximas = perdas_maximas
+        self.perdas_seguidas = 0
 
     def atualizar(self, frame_bgr: np.ndarray) -> Deteccao | None:
         deteccao = detectar(frame_bgr, self.cor)
-        if deteccao is not None:
+        if deteccao is None:
+            self.perdas_seguidas += 1
+            if self.perdas_seguidas > self.perdas_maximas:
+                self.rastro.clear()
+        else:
+            self.perdas_seguidas = 0
             self.rastro.appendleft(deteccao.centro)
         return deteccao
 

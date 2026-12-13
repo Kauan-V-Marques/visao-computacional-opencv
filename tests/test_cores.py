@@ -72,3 +72,26 @@ def test_desenho_nao_altera_o_quadro_original():
     rastreador.desenhar(quadro, rastreador.atualizar(quadro))
 
     assert (quadro == copia).all()
+
+
+def test_rastro_e_apagado_quando_o_objeto_some_por_muito_tempo():
+    rastreador = cores.Rastreador("vermelho", perdas_maximas=3)
+    rastreador.atualizar(sintetico.quadro_com_bola((100, 100)))
+
+    for _ in range(4):
+        assert rastreador.atualizar(sintetico.fundo()) is None
+    rastreador.atualizar(sintetico.quadro_com_bola((380, 260)))
+
+    assert len(rastreador.rastro) == 1
+    assert distancia(rastreador.rastro[0], (380, 260)) <= 3
+
+
+def test_falha_curta_mantem_o_rastro():
+    rastreador = cores.Rastreador("vermelho", perdas_maximas=3)
+    rastreador.atualizar(sintetico.quadro_com_bola((100, 100)))
+
+    for _ in range(2):
+        rastreador.atualizar(sintetico.fundo())
+    rastreador.atualizar(sintetico.quadro_com_bola((110, 105)))
+
+    assert len(rastreador.rastro) == 2
