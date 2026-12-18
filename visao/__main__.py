@@ -2,6 +2,7 @@
 
 python -m visao rastrear --cor vermelho --camera 0
 python -m visao rastrear --cor azul --video entrada.mp4 --saida resultado.mp4
+python -m visao rastrear --cor verde --area-minima 40   # objetos pequenos/distantes
 python -m visao linha --camera 0
 python -m visao demo            # gera os GIFs de demonstração em docs/
 """
@@ -53,7 +54,7 @@ def _processar(args, processa_quadro) -> None:
 
 
 def comando_rastrear(args) -> None:
-    rastreador = cores.Rastreador(args.cor)
+    rastreador = cores.Rastreador(args.cor, area_minima=args.area_minima)
     _processar(args, lambda quadro: rastreador.desenhar(quadro, rastreador.atualizar(quadro)))
 
 
@@ -87,6 +88,12 @@ def main(argv: list[str] | None = None) -> None:
 
     rastrear = sub.add_parser("rastrear", help="rastreia um objeto pela cor")
     rastrear.add_argument("--cor", choices=sorted(cores.CORES), default="vermelho")
+    rastrear.add_argument(
+        "--area-minima",
+        type=float,
+        default=150.0,
+        help="área mínima em pixels para considerar o objeto (padrão 150)",
+    )
     entrada(rastrear)
     rastrear.set_defaults(func=comando_rastrear)
 

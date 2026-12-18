@@ -56,6 +56,7 @@ pip install -e ".[dev]"
 
 python -m visao rastrear --cor vermelho --camera 0     # webcam
 python -m visao rastrear --cor azul --video entrada.mp4 --saida resultado.mp4
+python -m visao rastrear --cor verde --area-minima 40   # objetos pequenos ou distantes
 python -m visao linha --camera 0 --mostrar-erro
 python -m visao demo                                   # regera os GIFs
 ```

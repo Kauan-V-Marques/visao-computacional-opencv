@@ -95,3 +95,20 @@ def test_falha_curta_mantem_o_rastro():
     rastreador.atualizar(sintetico.quadro_com_bola((110, 105)))
 
     assert len(rastreador.rastro) == 2
+
+
+def test_rastreador_respeita_area_minima_configurada():
+    import cv2
+
+    quadro = sintetico.fundo()
+    cv2.circle(quadro, (200, 150), 8, (0, 0, 220), -1)  # bola pequena, área ~200 px
+
+    assert cores.Rastreador("vermelho", area_minima=1000).atualizar(quadro) is None
+    assert cores.Rastreador("vermelho", area_minima=50).atualizar(quadro) is not None
+
+
+def test_rastreador_valida_parametros():
+    with pytest.raises(ValueError):
+        cores.Rastreador("roxo")
+    with pytest.raises(ValueError):
+        cores.Rastreador("vermelho", area_minima=-1)

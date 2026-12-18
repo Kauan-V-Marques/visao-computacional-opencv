@@ -67,16 +67,26 @@ class Rastreador:
     Se o objeto some por mais de `perdas_maximas` quadros seguidos, o rastro é apagado:
     assim, quando ele reaparece em outro lugar, não é desenhada uma linha "teleportando"
     da posição antiga para a nova. Falhas curtas (oclusão rápida, borrão) mantêm o rastro.
+
+    `area_minima` (em pixels) descarta manchas pequenas; diminua para objetos distantes
+    da câmera, aumente em cenas com muito ruído da mesma cor.
     """
 
-    def __init__(self, cor: str, tamanho_rastro: int = 32, perdas_maximas: int = 10):
+    def __init__(
+        self, cor: str, tamanho_rastro: int = 32, perdas_maximas: int = 10, area_minima: float = 150.0
+    ):
+        if cor not in CORES:
+            raise ValueError(f"Cor desconhecida: {cor}. Opções: {', '.join(CORES)}")
+        if area_minima < 0:
+            raise ValueError("area_minima não pode ser negativa")
         self.cor = cor
+        self.area_minima = area_minima
         self.rastro: deque[tuple[int, int]] = deque(maxlen=tamanho_rastro)
         self.perdas_maximas = perdas_maximas
         self.perdas_seguidas = 0
 
     def atualizar(self, frame_bgr: np.ndarray) -> Deteccao | None:
-        deteccao = detectar(frame_bgr, self.cor)
+        deteccao = detectar(frame_bgr, self.cor, self.area_minima)
         if deteccao is None:
             self.perdas_seguidas += 1
             if self.perdas_seguidas > self.perdas_maximas:
