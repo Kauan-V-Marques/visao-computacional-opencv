@@ -121,7 +121,7 @@ def test_contorno_sem_area_nao_divide_por_zero(monkeypatch):
 
     mascara = np.zeros((100, 100), np.uint8)
     mascara[50, 10:60] = 255
-    monkeypatch.setattr(cores, "mascara_da_cor", lambda quadro, cor: mascara)
+    monkeypatch.setattr(cores, "mascara_da_cor", lambda quadro, cor, faixas=None: mascara)
 
     deteccao = cores.detectar(np.zeros((100, 100, 3), np.uint8), "vermelho", area_minima=0)
 

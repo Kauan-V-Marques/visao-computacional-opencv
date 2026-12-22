@@ -40,11 +40,18 @@ jobs:
       - name: Generate the demos
         run: python -m visao demo --pasta demo-ci
 
+      - name: Config, calibration and benchmark smoke tests
+        run: |
+          python -m visao --config exemplos/visao.toml imagem docs/calibracao.png > /dev/null
+          python -m visao benchmark --quadros 30 --json demo-ci/benchmark.json | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Check the committed GIFs are reproducible
         if: matrix.python-version == '3.12'
         run: |
           cmp demo-ci/rastreamento-cor.gif docs/rastreamento-cor.gif || echo "::warning::rastreamento-cor.gif differs from a fresh render"
           cmp demo-ci/seguidor-de-linha.gif docs/seguidor-de-linha.gif || echo "::warning::seguidor-de-linha.gif differs from a fresh render"
+          cmp demo-ci/multi-rastreamento.gif docs/multi-rastreamento.gif || echo "::warning::multi-rastreamento.gif differs from a fresh render"
+          cmp demo-ci/calibracao.png docs/calibracao.png || echo "::warning::calibracao.png differs from a fresh render"
 
       - name: Upload the generated demos
         if: matrix.python-version == '3.12'

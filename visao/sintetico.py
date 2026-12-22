@@ -80,3 +80,45 @@ def quadro_com_linha(
 def clarear(imagem: np.ndarray, valor: int) -> np.ndarray:
     """Soma com saturação: em uint8, 250 + 40 daria 34; aqui fica 255."""
     return cv2.add(imagem, np.full_like(imagem, valor))
+
+
+# Gray pillar that hides the balls for a few frames in the multi-object scene
+PILAR = (222, 258)
+
+
+def cena_multiplos_objetos(quadros: int = 60) -> list[dict[int, tuple[int, int]]]:
+    """Ground truth of a scene with three green balls, by ball number, frame by frame.
+
+    Balls 1 and 2 cross the image in opposite directions and both pass behind a pillar (they vanish
+    for a few frames and must keep their IDs); ball 3 enters from the top halfway through and leaves
+    at the bottom. A ball is listed only while it is inside the image.
+    """
+    if quadros < 2:
+        raise ValueError("the scene needs at least 2 frames")
+    cena = []
+    for i in range(quadros):
+        t = i / (quadros - 1)
+        posicoes = {1: (int(40 + 400 * t), 110), 2: (int(440 - 400 * t), 200)}
+        if t >= 0.35:
+            posicoes[3] = (370, int(-20 + 520 * (t - 0.35)))
+        cena.append({n: p for n, p in posicoes.items() if 0 <= p[0] < 480 and 0 <= p[1] < 360})
+    return cena
+
+
+def visivel(centro: tuple[int, int], raio: int = 18) -> bool:
+    """Whether a ball of the scene is entirely clear of the pillar and of the image borders."""
+    x, y = centro
+    fora_do_pilar = x + raio < PILAR[0] or x - raio > PILAR[1]
+    return fora_do_pilar and raio <= x < 480 - raio and raio <= y < 360 - raio
+
+
+def quadro_com_bolas(
+    centros: list[tuple[int, int]], cor: str = "verde", raio: int = 18, semente: int = 0, pilar: bool = True
+) -> np.ndarray:
+    """Frame with several balls of the same color and, optionally, the pillar drawn in front of them."""
+    imagem = fundo(semente=semente)
+    for centro in centros:
+        cv2.circle(imagem, centro, raio, CORES_BGR[cor], -1, lineType=cv2.LINE_AA)
+    if pilar:
+        cv2.rectangle(imagem, (PILAR[0], 0), (PILAR[1], 360), (120, 120, 120), -1)
+    return imagem

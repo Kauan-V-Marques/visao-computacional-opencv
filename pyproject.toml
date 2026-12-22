@@ -1,11 +1,11 @@
 [project]
 name = "visao-computacional"
-version = "1.1.0"
-description = "Color-based object tracking and line reading for line-follower robots, with OpenCV"
+version = "1.2.0"
+description = "Color-based single and multi-object tracking, HSV calibration and line reading for robots, with OpenCV"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Kauan Victor Marques" }]
-keywords = ["computer-vision", "opencv", "robotics", "line-follower", "object-tracking"]
+keywords = ["computer-vision", "opencv", "robotics", "line-follower", "object-tracking", "multi-object-tracking", "hsv-calibration"]
 requires-python = ">=3.11"
 dependencies = [
     "opencv-python-headless>=4.10,<5",

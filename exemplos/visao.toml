@@ -1,0 +1,25 @@
+# Example configuration: python -m visao --config exemplos/visao.toml <command> ...
+# Every section and key is optional; anything left out keeps its default.
+
+# Custom colors. `roxo` was produced by:
+#   python -m visao calibrar foto.png --roi 128,168,44,44 --nome roxo
+# Each range is [[H, S, V] low, [H, S, V] high], H in 0..179, S and V in 0..255.
+[cores.roxo]
+faixas = [[[135, 138, 160], [147, 218, 240]]]
+
+# A red that wraps around the hue circle needs two ranges
+[cores.vermelho_escuro]
+faixas = [[[0, 150, 40], [8, 255, 200]], [[172, 150, 40], [179, 255, 200]]]
+
+[rastreador]
+area_minima = 120       # pixels; lower it for small or distant objects
+perdas_maximas = 12     # frames an object may vanish before its trail (or ID) is dropped
+tamanho_rastro = 40     # positions kept in the trail
+distancia_maxima = 90   # multi: largest jump in pixels between frames for the same ID
+
+[linha]
+faixas = 6              # horizontal bands analyzed
+regiao = 0.55           # bottom fraction of the image that is analyzed
+pixels_minimos = 40     # ink needed in a band to count it
+largura_maxima = 0.5    # more ink than this fraction is a shadow or the track edge
+contraste_minimo = 45   # minimum brightness gap between line and floor

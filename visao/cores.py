@@ -10,7 +10,9 @@ from visao.quadro import validar_quadro
 
 # Faixas HSV do OpenCV: H de 0 a 179, S e V de 0 a 255.
 # O vermelho fica nas duas pontas do círculo de matiz, por isso tem duas faixas.
-CORES: dict[str, list[tuple[tuple[int, int, int], tuple[int, int, int]]]] = {
+Faixa = tuple[tuple[int, int, int], tuple[int, int, int]]
+
+CORES: dict[str, list[Faixa]] = {
     "vermelho": [((0, 120, 70), (10, 255, 255)), ((170, 120, 70), (179, 255, 255))],
     "laranja": [((11, 120, 90), (24, 255, 255))],
     "amarelo": [((25, 100, 100), (35, 255, 255))],
@@ -29,19 +31,54 @@ class Deteccao:
     caixa: tuple[int, int, int, int]  # x, y, largura, altura
 
 
-def mascara_da_cor(frame_bgr: np.ndarray, cor: str) -> np.ndarray:
+def validar_faixas(faixas: object) -> list[Faixa]:
+    """Check custom HSV ranges (e.g. from a config file or calibration) and return them as tuples.
+
+    Each range is ``((h, s, v), (h, s, v))`` with H in 0..179, S and V in 0..255 and low <= high.
+    """
+    if not isinstance(faixas, list | tuple) or not faixas:
+        raise ValueError("faixas must be a non-empty list of ((h, s, v), (h, s, v)) ranges")
+    limites = (179, 255, 255)
+    validas: list[Faixa] = []
+    for faixa in faixas:
+        try:
+            baixo, alto = (tuple(int(v) for v in ponto) for ponto in faixa)
+        except (TypeError, ValueError):
+            raise ValueError(f"invalid HSV range {faixa!r}: expected ((h, s, v), (h, s, v))") from None
+        if len(baixo) != 3 or len(alto) != 3:
+            raise ValueError(f"invalid HSV range {faixa!r}: each end needs 3 values (h, s, v)")
+        for b, a, limite, nome in zip(baixo, alto, limites, "HSV", strict=True):
+            if not 0 <= b <= a <= limite:
+                raise ValueError(
+                    f"invalid HSV range {faixa!r}: {nome} must satisfy 0 <= low <= high <= {limite}"
+                )
+        validas.append((baixo, alto))  # type: ignore[arg-type]
+    return validas
+
+
+def _faixas_da_cor(cor: str, faixas: list[Faixa] | None) -> list[Faixa]:
+    if faixas is not None:
+        return validar_faixas(faixas)
+    _validar_cor(cor)
+    return CORES[cor]
+
+
+def mascara_da_cor(frame_bgr: np.ndarray, cor: str, faixas: list[Faixa] | None = None) -> np.ndarray:
     """Máscara binária (0/255) dos pixels da cor, já sem ruído.
+
+    ``faixas`` replaces the built-in ranges of ``cor`` (custom or calibrated colors); in that case
+    ``cor`` is just a label.
 
     Raises:
         ValueError: cor desconhecida ou quadro que não é uma imagem BGR válida.
     """
-    _validar_cor(cor)
+    faixas = _faixas_da_cor(cor, faixas)
     frame_bgr = validar_quadro(frame_bgr)
 
     # Desfoque antes da conversão reduz ruído do sensor da câmera
     hsv = cv2.cvtColor(cv2.GaussianBlur(frame_bgr, (5, 5), 0), cv2.COLOR_BGR2HSV)
     mascara = np.zeros(hsv.shape[:2], dtype=np.uint8)
-    for baixo, alto in CORES[cor]:
+    for baixo, alto in faixas:
         mascara |= cv2.inRange(hsv, np.array(baixo), np.array(alto))
 
     # Abertura remove pontinhos isolados; fechamento tapa buracos dentro do objeto
@@ -55,30 +92,39 @@ def _validar_cor(cor: str) -> None:
         raise ValueError(f"Cor desconhecida: {cor}. Opções: {', '.join(CORES)}")
 
 
-def detectar(frame_bgr: np.ndarray, cor: str, area_minima: float = 150.0) -> Deteccao | None:
+def detectar(
+    frame_bgr: np.ndarray, cor: str, area_minima: float = 150.0, faixas: list[Faixa] | None = None
+) -> Deteccao | None:
     """Maior objeto da cor no quadro, ou None se não houver nada grande o bastante."""
+    todas = detectar_todos(frame_bgr, cor, area_minima, faixas)
+    return todas[0] if todas else None
+
+
+def detectar_todos(
+    frame_bgr: np.ndarray, cor: str, area_minima: float = 150.0, faixas: list[Faixa] | None = None
+) -> list[Deteccao]:
+    """Every object of the color with at least ``area_minima`` pixels, largest first."""
     if area_minima < 0:
         raise ValueError("area_minima não pode ser negativa")
     contornos, _ = cv2.findContours(
-        mascara_da_cor(frame_bgr, cor), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        mascara_da_cor(frame_bgr, cor, faixas), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
     )
-    if not contornos:
-        return None
+    com_area = [(cv2.contourArea(c), c) for c in contornos]
+    com_area = [(area, c) for area, c in com_area if area >= area_minima]
+    com_area.sort(key=lambda par: par[0], reverse=True)
+    return [_deteccao(contorno, area) for area, contorno in com_area]
 
-    maior = max(contornos, key=cv2.contourArea)
-    area = cv2.contourArea(maior)
-    if area < area_minima:
-        return None
 
-    momentos = cv2.moments(maior)
-    (cx, cy), raio = cv2.minEnclosingCircle(maior)
+def _deteccao(contorno: np.ndarray, area: float) -> Deteccao:
+    momentos = cv2.moments(contorno)
+    (cx, cy), raio = cv2.minEnclosingCircle(contorno)
     if momentos["m00"] > 0:
         centro = (int(momentos["m10"] / momentos["m00"]), int(momentos["m01"] / momentos["m00"]))
     else:
         # Contorno degenerado (uma linha de 1 px tem área zero): com area_minima=0 ele passava
         # pelo filtro e a divisão pelos momentos estourava. Usa o centro do círculo envolvente.
         centro = (int(cx), int(cy))
-    return Deteccao(centro=centro, raio=int(raio), area=area, caixa=cv2.boundingRect(maior))
+    return Deteccao(centro=centro, raio=int(raio), area=area, caixa=cv2.boundingRect(contorno))
 
 
 class Rastreador:
@@ -93,9 +139,14 @@ class Rastreador:
     """
 
     def __init__(
-        self, cor: str, tamanho_rastro: int = 32, perdas_maximas: int = 10, area_minima: float = 150.0
+        self,
+        cor: str,
+        tamanho_rastro: int = 32,
+        perdas_maximas: int = 10,
+        area_minima: float = 150.0,
+        faixas: list[Faixa] | None = None,
     ):
-        _validar_cor(cor)
+        self.faixas = _faixas_da_cor(cor, faixas)
         if area_minima < 0:
             raise ValueError("area_minima não pode ser negativa")
         if tamanho_rastro < 1:
@@ -110,7 +161,7 @@ class Rastreador:
 
     def atualizar(self, frame_bgr: np.ndarray) -> Deteccao | None:
         """Detecta o objeto no quadro e atualiza o rastro. Devolve a detecção (ou None)."""
-        deteccao = detectar(frame_bgr, self.cor, self.area_minima)
+        deteccao = detectar(frame_bgr, self.cor, self.area_minima, self.faixas)
         if deteccao is None:
             self.perdas_seguidas += 1
             if self.perdas_seguidas > self.perdas_maximas:
