@@ -63,7 +63,17 @@ def test_funciona_com_ruido_diferente_em_cada_quadro():
 
 @pytest.mark.parametrize(
     "parametros",
-    [{"faixas": 0}, {"faixas": -2}, {"regiao": 0}, {"regiao": 1.5}, {"faixas": 1000}],
+    [
+        {"faixas": 0},
+        {"faixas": -2},
+        {"regiao": 0},
+        {"regiao": 1.5},
+        {"faixas": 1000},
+        {"pixels_minimos": 0},
+        {"largura_maxima": 0},
+        {"largura_maxima": 1.2},
+        {"contraste_minimo": -1},
+    ],
 )
 def test_parametros_invalidos_geram_erro_claro(parametros):
     with pytest.raises(ValueError):
@@ -75,3 +85,24 @@ def test_regiao_inteira_com_uma_faixa_ainda_le_a_linha():
 
     assert leitura.encontrou
     assert leitura.angulo is None
+
+
+def test_contraste_minimo_configuravel():
+    # Linha cinza em fundo uniforme, só 35 níveis mais escura: o padrão (50) ignora, um limite menor aceita
+    import cv2
+    import numpy as np
+
+    quadro = np.full((360, 480, 3), 220, np.uint8)
+    cv2.line(quadro, (240, 360), (240, 0), (185, 185, 185), 28)
+
+    assert not linha.ler_linha(quadro).encontrou
+    assert linha.ler_linha(quadro, contraste_minimo=10).encontrou
+
+
+def test_desenhar_nao_altera_o_quadro_original():
+    quadro = sintetico.quadro_com_linha(deslocamento=0.2)
+    copia = quadro.copy()
+
+    linha.desenhar(quadro, linha.ler_linha(quadro))
+
+    assert (quadro == copia).all()

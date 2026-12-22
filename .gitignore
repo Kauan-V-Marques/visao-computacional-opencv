@@ -4,3 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.mp4
+.coverage
+coverage.xml
+htmlcov/
+demo-ci/

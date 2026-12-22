@@ -1,7 +1,11 @@
 [project]
 name = "visao-computacional"
-version = "1.0.0"
-description = "Rastreamento de objetos por cor e leitura de linha para robos seguidores, com OpenCV"
+version = "1.1.0"
+description = "Color-based object tracking and line reading for line-follower robots, with OpenCV"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Kauan Victor Marques" }]
+keywords = ["computer-vision", "opencv", "robotics", "line-follower", "object-tracking"]
 requires-python = ">=3.11"
 dependencies = [
     "opencv-python-headless>=4.10,<5",
@@ -10,7 +14,13 @@ dependencies = [
 
 [project.optional-dependencies]
 demo = ["pillow>=10,<13"]
-dev = ["pytest>=8,<9", "ruff>=0.8", "pillow>=10,<13"]
+dev = ["pytest>=8,<9", "pytest-cov>=5", "ruff>=0.8", "pillow>=10,<13"]
+
+[project.scripts]
+visao = "visao.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/Kauan-V-Marques/visao-computacional-opencv"
 
 [build-system]
 requires = ["setuptools>=75"]
@@ -21,6 +31,14 @@ include = ["visao*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["visao"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
 
 [tool.ruff]
 line-length = 110

@@ -112,3 +112,54 @@ def test_rastreador_valida_parametros():
         cores.Rastreador("roxo")
     with pytest.raises(ValueError):
         cores.Rastreador("vermelho", area_minima=-1)
+
+
+def test_contorno_sem_area_nao_divide_por_zero(monkeypatch):
+    # Uma linha de 1 px tem área 0: com area_minima=0 ela passava no filtro e o centroide
+    # pelos momentos dividia por zero
+    import numpy as np
+
+    mascara = np.zeros((100, 100), np.uint8)
+    mascara[50, 10:60] = 255
+    monkeypatch.setattr(cores, "mascara_da_cor", lambda quadro, cor: mascara)
+
+    deteccao = cores.detectar(np.zeros((100, 100, 3), np.uint8), "vermelho", area_minima=0)
+
+    assert deteccao is not None
+    assert distancia(deteccao.centro, (35, 50)) <= 1
+
+
+def test_detectar_recusa_area_minima_negativa():
+    with pytest.raises(ValueError):
+        cores.detectar(sintetico.fundo(), "azul", area_minima=-5)
+
+
+@pytest.mark.parametrize(
+    "parametros", [{"tamanho_rastro": 0}, {"tamanho_rastro": -1}, {"perdas_maximas": -1}]
+)
+def test_rastreador_valida_tamanho_do_rastro_e_perdas(parametros):
+    with pytest.raises(ValueError):
+        cores.Rastreador("vermelho", **parametros)
+
+
+def test_velocidade_acompanha_o_movimento():
+    rastreador = cores.Rastreador("vermelho")
+    assert rastreador.velocidade is None
+
+    for x in (100, 120, 140, 160):
+        rastreador.atualizar(sintetico.quadro_com_bola((x, 200), distrator=None))
+
+    vx, vy = rastreador.velocidade
+    assert vx == pytest.approx(20, abs=2)
+    assert vy == pytest.approx(0, abs=2)
+
+
+def test_reiniciar_apaga_rastro_e_perdas():
+    rastreador = cores.Rastreador("vermelho")
+    rastreador.atualizar(sintetico.quadro_com_bola((100, 100)))
+    rastreador.atualizar(sintetico.fundo())
+
+    rastreador.reiniciar()
+
+    assert len(rastreador.rastro) == 0
+    assert rastreador.perdas_seguidas == 0

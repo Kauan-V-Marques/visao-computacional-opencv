@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from visao.quadro import validar_quadro
+
 # Faixas HSV do OpenCV: H de 0 a 179, S e V de 0 a 255.
 # O vermelho fica nas duas pontas do círculo de matiz, por isso tem duas faixas.
 CORES: dict[str, list[tuple[tuple[int, int, int], tuple[int, int, int]]]] = {
@@ -19,6 +21,8 @@ CORES: dict[str, list[tuple[tuple[int, int, int], tuple[int, int, int]]]] = {
 
 @dataclass(frozen=True)
 class Deteccao:
+    """Objeto encontrado: centroide, raio do círculo envolvente, área do contorno e caixa."""
+
     centro: tuple[int, int]
     raio: int
     area: float
@@ -26,9 +30,13 @@ class Deteccao:
 
 
 def mascara_da_cor(frame_bgr: np.ndarray, cor: str) -> np.ndarray:
-    """Máscara binária (0/255) dos pixels da cor, já sem ruído."""
-    if cor not in CORES:
-        raise ValueError(f"Cor desconhecida: {cor}. Opções: {', '.join(CORES)}")
+    """Máscara binária (0/255) dos pixels da cor, já sem ruído.
+
+    Raises:
+        ValueError: cor desconhecida ou quadro que não é uma imagem BGR válida.
+    """
+    _validar_cor(cor)
+    frame_bgr = validar_quadro(frame_bgr)
 
     # Desfoque antes da conversão reduz ruído do sensor da câmera
     hsv = cv2.cvtColor(cv2.GaussianBlur(frame_bgr, (5, 5), 0), cv2.COLOR_BGR2HSV)
@@ -42,8 +50,15 @@ def mascara_da_cor(frame_bgr: np.ndarray, cor: str) -> np.ndarray:
     return cv2.morphologyEx(mascara, cv2.MORPH_CLOSE, nucleo, iterations=2)
 
 
+def _validar_cor(cor: str) -> None:
+    if cor not in CORES:
+        raise ValueError(f"Cor desconhecida: {cor}. Opções: {', '.join(CORES)}")
+
+
 def detectar(frame_bgr: np.ndarray, cor: str, area_minima: float = 150.0) -> Deteccao | None:
     """Maior objeto da cor no quadro, ou None se não houver nada grande o bastante."""
+    if area_minima < 0:
+        raise ValueError("area_minima não pode ser negativa")
     contornos, _ = cv2.findContours(
         mascara_da_cor(frame_bgr, cor), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
     )
@@ -56,8 +71,13 @@ def detectar(frame_bgr: np.ndarray, cor: str, area_minima: float = 150.0) -> Det
         return None
 
     momentos = cv2.moments(maior)
-    centro = (int(momentos["m10"] / momentos["m00"]), int(momentos["m01"] / momentos["m00"]))
-    _, raio = cv2.minEnclosingCircle(maior)
+    (cx, cy), raio = cv2.minEnclosingCircle(maior)
+    if momentos["m00"] > 0:
+        centro = (int(momentos["m10"] / momentos["m00"]), int(momentos["m01"] / momentos["m00"]))
+    else:
+        # Contorno degenerado (uma linha de 1 px tem área zero): com area_minima=0 ele passava
+        # pelo filtro e a divisão pelos momentos estourava. Usa o centro do círculo envolvente.
+        centro = (int(cx), int(cy))
     return Deteccao(centro=centro, raio=int(raio), area=area, caixa=cv2.boundingRect(maior))
 
 
@@ -75,10 +95,13 @@ class Rastreador:
     def __init__(
         self, cor: str, tamanho_rastro: int = 32, perdas_maximas: int = 10, area_minima: float = 150.0
     ):
-        if cor not in CORES:
-            raise ValueError(f"Cor desconhecida: {cor}. Opções: {', '.join(CORES)}")
+        _validar_cor(cor)
         if area_minima < 0:
             raise ValueError("area_minima não pode ser negativa")
+        if tamanho_rastro < 1:
+            raise ValueError(f"tamanho_rastro deve ser >= 1 (recebido {tamanho_rastro})")
+        if perdas_maximas < 0:
+            raise ValueError(f"perdas_maximas não pode ser negativo (recebido {perdas_maximas})")
         self.cor = cor
         self.area_minima = area_minima
         self.rastro: deque[tuple[int, int]] = deque(maxlen=tamanho_rastro)
@@ -86,6 +109,7 @@ class Rastreador:
         self.perdas_seguidas = 0
 
     def atualizar(self, frame_bgr: np.ndarray) -> Deteccao | None:
+        """Detecta o objeto no quadro e atualiza o rastro. Devolve a detecção (ou None)."""
         deteccao = detectar(frame_bgr, self.cor, self.area_minima)
         if deteccao is None:
             self.perdas_seguidas += 1
@@ -96,8 +120,27 @@ class Rastreador:
             self.rastro.appendleft(deteccao.centro)
         return deteccao
 
+    def reiniciar(self) -> None:
+        """Apaga o rastro e o contador de perdas (ex.: ao trocar de cena ou de câmera)."""
+        self.rastro.clear()
+        self.perdas_seguidas = 0
+
+    @property
+    def velocidade(self) -> tuple[float, float] | None:
+        """Deslocamento médio em px/quadro nas últimas posições (x, y), ou None com menos de 2 pontos.
+
+        Útil para o robô antecipar para onde o objeto vai, e não só onde ele está.
+        """
+        pontos = list(self.rastro)[:5]
+        if len(pontos) < 2:
+            return None
+        (x_novo, y_novo), (x_antigo, y_antigo) = pontos[0], pontos[-1]
+        passos = len(pontos) - 1
+        return ((x_novo - x_antigo) / passos, (y_novo - y_antigo) / passos)
+
     def desenhar(self, frame_bgr: np.ndarray, deteccao: Deteccao | None) -> np.ndarray:
-        saida = frame_bgr.copy()
+        """Cópia do quadro com o rastro, a caixa e o centro do objeto desenhados."""
+        saida = validar_quadro(frame_bgr).copy()
         pontos = list(self.rastro)
         for i in range(1, len(pontos)):
             espessura = max(1, int(6 * (1 - i / len(pontos))))

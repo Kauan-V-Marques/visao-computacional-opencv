@@ -12,9 +12,13 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from visao.quadro import validar_quadro
+
 
 @dataclass(frozen=True)
 class LeituraLinha:
+    """Resultado da leitura de um quadro: pontos da linha, erro para o PID e ângulo da curva."""
+
     pontos: list[tuple[int, int]]  # centro da linha em cada faixa (de baixo para cima)
     erro: float | None  # -1 a +1; None quando a linha não aparece
     angulo: float | None  # graus; positivo = curva para a direita
@@ -29,9 +33,13 @@ def binarizar(frame_bgr: np.ndarray, contraste_minimo: float = 50.0) -> np.ndarr
 
     O Otsu sempre divide a imagem em duas classes, mesmo sem linha nenhuma (ele separaria,
     por exemplo, o lado mais escuro de uma sombra). Por isso só aceitamos a divisão quando
-    a "linha" é bem mais escura que o fundo.
+    a "linha" é bem mais escura que o fundo. Aceita imagens BGR ou já em escala de cinza.
     """
-    cinza = cv2.GaussianBlur(cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY), (5, 5), 0)
+    if contraste_minimo < 0:
+        raise ValueError(f"contraste_minimo não pode ser negativo (recebido {contraste_minimo})")
+    quadro = validar_quadro(frame_bgr, aceita_cinza=True)
+    cinza = quadro if quadro.ndim == 2 else cv2.cvtColor(quadro, cv2.COLOR_BGR2GRAY)
+    cinza = cv2.GaussianBlur(cinza, (5, 5), 0)
     limiar, binaria = cv2.threshold(cinza, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
 
     escuros, claros = cinza[cinza <= limiar], cinza[cinza > limiar]
@@ -46,8 +54,13 @@ def ler_linha(
     regiao: float = 0.5,
     pixels_minimos: int = 40,
     largura_maxima: float = 0.5,
+    contraste_minimo: float = 50.0,
 ) -> LeituraLinha:
     """Analisa a parte de baixo da imagem (fração `regiao` da altura) dividida em `faixas`.
+
+    - pixels_minimos: tinta mínima numa faixa para considerar que a linha está ali
+    - largura_maxima: fração máxima da faixa com tinta (acima disso é sombra ou borda da pista)
+    - contraste_minimo: diferença mínima de brilho entre linha e fundo (ver `binarizar`)
 
     Parâmetros inválidos geram ValueError em vez de uma leitura "linha perdida" silenciosa,
     que no robô seria indistinguível de a linha ter realmente sumido.
@@ -56,6 +69,11 @@ def ler_linha(
         raise ValueError(f"faixas deve ser >= 1 (recebido {faixas})")
     if not 0 < regiao <= 1:
         raise ValueError(f"regiao deve estar entre 0 (exclusivo) e 1 (recebido {regiao})")
+    if pixels_minimos < 1:
+        raise ValueError(f"pixels_minimos deve ser >= 1 (recebido {pixels_minimos})")
+    if not 0 < largura_maxima <= 1:
+        raise ValueError(f"largura_maxima deve estar entre 0 (exclusivo) e 1 (recebido {largura_maxima})")
+    frame_bgr = validar_quadro(frame_bgr, aceita_cinza=True)
 
     altura, largura = frame_bgr.shape[:2]
     topo = int(altura * (1 - regiao))
@@ -64,7 +82,7 @@ def ler_linha(
         raise ValueError(
             f"{faixas} faixas não cabem em {altura - topo} px de altura; use menos faixas ou uma regiao maior"
         )
-    binaria = binarizar(frame_bgr)
+    binaria = binarizar(frame_bgr, contraste_minimo)
 
     pontos: list[tuple[int, int]] = []
     for i in range(faixas):
@@ -99,7 +117,9 @@ def ler_linha(
 
 
 def desenhar(frame_bgr: np.ndarray, leitura: LeituraLinha) -> np.ndarray:
-    saida = frame_bgr.copy()
+    """Cópia colorida do quadro com os pontos da linha, a barra de erro e a legenda."""
+    quadro = validar_quadro(frame_bgr, aceita_cinza=True)
+    saida = cv2.cvtColor(quadro, cv2.COLOR_GRAY2BGR) if quadro.ndim == 2 else quadro.copy()
     altura, largura = saida.shape[:2]
     cv2.line(saida, (largura // 2, altura // 2), (largura // 2, altura), (200, 200, 200), 1)
 
