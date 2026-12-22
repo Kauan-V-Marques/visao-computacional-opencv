@@ -35,7 +35,9 @@ def _nao_negativo(texto: str) -> float:
 
 
 def _abrir(args: argparse.Namespace) -> cv2.VideoCapture:
-    fonte = args.video if args.video else args.camera
+    # --camera fica None por padrão: com default=0, o argparse do Python 3.11 não acusa o conflito
+    # em "--camera 0 --video x.mp4" (o valor é igual ao padrão) e ignoraria a câmera pedida
+    fonte = args.video if args.video else (args.camera if args.camera is not None else 0)
     if args.video and not Path(args.video).is_file():
         sys.exit(f"Arquivo de vídeo não encontrado: {args.video}")
     captura = cv2.VideoCapture(fonte)
@@ -157,7 +159,7 @@ def criar_parser() -> argparse.ArgumentParser:
 
     def entrada(p: argparse.ArgumentParser) -> None:
         grupo = p.add_mutually_exclusive_group()
-        grupo.add_argument("--camera", type=int, default=0, help="índice da webcam (padrão 0)")
+        grupo.add_argument("--camera", type=int, default=None, help="índice da webcam (padrão 0)")
         grupo.add_argument("--video", help="arquivo de vídeo de entrada")
         p.add_argument("--saida", help="grava o resultado em um .mp4")
         p.add_argument("--sem-janela", action="store_true", help="não abre janela (útil em servidores)")
