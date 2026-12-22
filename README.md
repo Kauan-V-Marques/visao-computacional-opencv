@@ -63,7 +63,7 @@ correct the heading.
 ```python
 from visao import linha
 
-leitura = linha.ler_linha(quadro)          # BGR or grayscale frame
+leitura = linha.ler_linha(quadro)  # BGR or grayscale frame
 if leitura.encontrou:
     correcao = pid.calcular(leitura.erro)  # see the line-follower firmware project
 else:
