@@ -51,7 +51,8 @@ jobs:
           cmp demo-ci/rastreamento-cor.gif docs/rastreamento-cor.gif || echo "::warning::rastreamento-cor.gif differs from a fresh render"
           cmp demo-ci/seguidor-de-linha.gif docs/seguidor-de-linha.gif || echo "::warning::seguidor-de-linha.gif differs from a fresh render"
           cmp demo-ci/multi-rastreamento.gif docs/multi-rastreamento.gif || echo "::warning::multi-rastreamento.gif differs from a fresh render"
-          cmp demo-ci/calibracao.png docs/calibracao.png || echo "::warning::calibracao.png differs from a fresh render"
+          # PNG bytes change with the zlib version, so compare the decoded pixels.
+          python -c "import sys, cv2, numpy as np; sys.exit(not np.array_equal(cv2.imread('demo-ci/calibracao.png'), cv2.imread('docs/calibracao.png')))" || echo "::warning::calibracao.png differs from a fresh render"
 
       - name: Upload the generated demos
         if: matrix.python-version == '3.12'
